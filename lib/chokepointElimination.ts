@@ -1,4 +1,5 @@
 import type { Point } from "@tscircuit/find-convex-regions"
+import { findBestReflexSeparator } from "./findBestReflexSeparator"
 
 type Triangle = [number, number, number]
 
@@ -79,9 +80,11 @@ const findBestSeparator = (
     j: number
     score: number
   } | null = null
+  const evaluatedChords = new Set<string>()
 
   for (const internalEdge of triangulation.internalEdges) {
     const { i, j, triA, triB } = internalEdge
+    evaluatedChords.add(edgeKey(i, j))
     const neckWidth = segmentLength(polygon[i] as Point, polygon[j] as Point)
     const neckRatio = neckWidth / scale
     if (neckRatio > options.maxNeckRatio) continue
@@ -102,6 +105,14 @@ const findBestSeparator = (
       best = { i, j, score }
     }
   }
+
+  best = findBestReflexSeparator(polygon, {
+    options,
+    totalArea,
+    scale,
+    evaluatedChords,
+    initialBest: best,
+  })
 
   if (!best) return null
   return { i: best.i, j: best.j }
@@ -329,11 +340,18 @@ const edgeKey = (a: number, b: number): string =>
 
 const normalizePolygon = (polygon: Point[]): Point[] => {
   if (polygon.length < 2) return polygon
-  const first = polygon[0]
-  const last = polygon[polygon.length - 1]
-  if (!first || !last) return polygon
-  if (first.x === last.x && first.y === last.y) {
-    return polygon.slice(0, -1)
+  const deduped: Point[] = []
+  for (const pt of polygon) {
+    const prev = deduped[deduped.length - 1]
+    if (!prev || segmentLength(prev, pt) > EPSILON) {
+      deduped.push(pt)
+    }
   }
-  return polygon
+  while (deduped.length > 1) {
+    const first = deduped[0]
+    const last = deduped[deduped.length - 1]
+    if (!first || !last || segmentLength(first, last) > EPSILON) break
+    deduped.pop()
+  }
+  return deduped
 }
